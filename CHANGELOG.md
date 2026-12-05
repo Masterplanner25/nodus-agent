@@ -7,10 +7,14 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+---
+
+## [0.2.0] — 2026-12-05
+
 **Calls that worked can now fail**: a run calls only the tools its token
 grants, and a run submitted without `granted_tools` is granted none. Passing
-`approvals=` or `a2a_coordinator=` to `AgentExecutor` is a `TypeError`. The
-next release is a minor.
+`approvals=` or `a2a_coordinator=` to `AgentExecutor` is a `TypeError`. That
+is why this is a minor.
 
 ### Fixed
 
@@ -85,4 +89,5 @@ Initial release.
 
 - **No required dependencies** — pure stdlib; all integrations injected.
 
-[0.1.0]: https://github.com/Masterplanner25/nodus-agent/releases/tag/v0.1.0
+[0.2.0]: https://github.com/Masterplanner25/nodus-agent/releases/tag/v0.2.0
+[0.1.0]: https://pypi.org/project/nodus-agent/0.1.0/

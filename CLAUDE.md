@@ -50,7 +50,7 @@ metadata is stale; the code it loads is this checkout.
 After changing a planner's output, also run `C:\dev\nodus-workflow-ai`'s
 `tests/test_local_planner.py`.
 
-## The executor enforces the token (#2, unreleased since 2026-12-05)
+## The executor enforces the token (#2, released in 0.2.0)
 
 Until #2, `execute()` validated nothing: a forged token ran its tools, and
 `approvals=` / `a2a_coordinator=` / `signing_key=` were stored and never read. Now:
@@ -79,18 +79,15 @@ Still true:
 `pyproject.toml` (`version =`). There is no `__version__` in the package. The README's
 **Status** line and `llms.txt` repeat it in prose.
 
-`llms.txt` still says "v0.1.0 — prepared, not yet published"; 0.1.0 has been on PyPI
-since 2026-06-04.
-
 ## Release
 
-Published on PyPI (0.1.0). There is **no git tag and no GitHub release** for 0.1.0,
-although `CHANGELOG.md` links to `releases/tag/v0.1.0`.
+Published on PyPI (0.1.0, 0.2.0). 0.2.0 is the first release with a git tag and a
+GitHub release; 0.1.0 has neither, so its CHANGELOG link points at PyPI.
 
 1. `CHANGELOG.md` `[Unreleased]` → `[X.Y.Z] — date`; bump `pyproject.toml`, the README
    Status line and `llms.txt`.
 2. Run the suite. PR to `main` and merge it (`main` requires a PR).
-3. Clear `dist/` (it holds the 0.1.0 build), then `python -m build` from a clean tree and
+3. Clear `dist/` (it may hold an older build), then `python -m build` from a clean tree and
    `python -m twine check dist/*`.
 4. `python -m twine upload dist/*` (account-scoped token in `~/.pypirc`).
    **Never write a token into any file in any repo.**
