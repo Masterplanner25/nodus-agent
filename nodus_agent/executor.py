@@ -5,7 +5,8 @@ import asyncio
 import logging
 from typing import Any, Optional
 
-from .capability import validate_token
+from . import capability as _capability
+from .capability import CapabilityDenied, mint_token, validate_token
 from .guardrails import DuplicateSubmissionGuard, GuardrailViolation, check_risk_policy
 from .planner import LocalPlanner, PlannerBackend
 from .run import AgentRun, AgentRunStore, AgentStatus, InMemoryAgentRunStore
@@ -17,18 +18,19 @@ class AgentExecutor:
     """Full agent execution lifecycle.
 
     Execution flow:
-        1. Validate capability token
-        2. Check duplicate submission guardrail
-        3. Load or create AgentRun
-        4. Plan (planner → steps)
-        5. For each step: dispatch tool call via tool_registry
-        6. Optionally recall/write memory
-        7. Optionally emit events
-        8. Mark COMPLETED or FAILED
+        1. Validate the run's capability token (``CapabilityDenied`` if it fails)
+        2. Plan, offering the planner only the tools the token grants
+        3. For each step: refuse a tool the token does not grant, else dispatch
+           it via tool_registry
+        4. Optionally recall memory and emit events
+        5. Mark COMPLETED or FAILED
 
-    All dependencies (tool_registry, memory_store, event_bus, approvals,
-    a2a_coordinator) are optional — the executor degrades gracefully when
-    they are absent.
+    **A run can call only the tools its token grants.** ``submit`` mints the
+    token from ``granted_tools`` (default: none) with this executor's signing
+    key, or validates one the caller minted. ``execute`` validates it again, so
+    a token altered in the run store fails the run before anything runs.
+
+    Integrations (tool_registry, memory_store, event_bus) are optional.
 
     Args:
         planner:          Planning backend.
@@ -36,10 +38,11 @@ class AgentExecutor:
         run_store:        Persistence for AgentRun state.
         memory_store:     Optional ``MemoryStore`` from ``nodus-memory``.
         event_bus:        Optional ``EventBus`` from ``nodus-events``.
-        approvals:        Optional ``ApprovalGate`` from ``nodus-approvals``.
-        a2a_coordinator:  Optional ``AgentCoordinator`` from ``nodus-a2a``.
         dedup_guard:      Optional duplicate submission guard.
-        signing_key:      Key for validating capability tokens.
+        signing_key:      Key that mints and validates capability tokens.
+                          Defaults to a key generated once per process, so a
+                          run stored by one process cannot execute in another
+                          unless both executors are given the same key.
     """
 
     def __init__(
@@ -50,26 +53,26 @@ class AgentExecutor:
         run_store: Optional[AgentRunStore] = None,
         memory_store: Optional[Any] = None,
         event_bus: Optional[Any] = None,
-        approvals: Optional[Any] = None,
-        a2a_coordinator: Optional[Any] = None,
         dedup_guard: Optional[DuplicateSubmissionGuard] = None,
         signing_key: Optional[str] = None,
     ) -> None:
+        # `approvals=` and `a2a_coordinator=` were accepted here and never read
+        # (#2). They are gone, so passing one is a TypeError rather than a
+        # guard that looks configured and does nothing.
         self._planner = planner or LocalPlanner()
         self._tools = tool_registry
         self._run_store = run_store if run_store is not None else InMemoryAgentRunStore()
         self._memory = memory_store
         self._events = event_bus
-        self._approvals = approvals
-        self._a2a = a2a_coordinator
         self._dedup = dedup_guard
-        self._signing_key_override = signing_key
+        self._signing_key = signing_key if signing_key is not None else _capability._SIGNING_KEY
 
     def submit(
         self,
         objective: str,
         user_id: str,
         *,
+        granted_tools: Optional[list[str]] = None,
         capability_token: Optional[dict[str, Any]] = None,
         agent_type: str = "default",
         trace_id: Optional[str] = None,
@@ -81,8 +84,13 @@ class AgentExecutor:
         Args:
             objective:         The agent's goal.
             user_id:           Tenant/owner.
-            capability_token:  Pre-minted token.  When None, a minimal token
-                               is generated for the run.
+            granted_tools:     Tool names this run may call. The executor mints
+                               the run's token with them. Default: none, so the
+                               run can plan and finish but call no tool.
+            capability_token:  A token the caller minted (``mint_token(...).to_dict()``)
+                               with this executor's signing key. The run takes
+                               its ``run_id``. Give this or ``granted_tools``,
+                               not both.
             agent_type:        Agent variant.
             trace_id:          Distributed trace ID.
             correlation_id:    Chain correlation ID.
@@ -92,8 +100,26 @@ class AgentExecutor:
             Created ``AgentRun`` with status ``pending_approval`` or ``approved``.
 
         Raises:
+            CapabilityDenied: ``capability_token`` does not validate.
+            ValueError: Both token and ``granted_tools`` given, or the token's
+                run id is already in the store.
             GuardrailViolation: If a duplicate active run exists.
         """
+        if capability_token is not None and granted_tools is not None:
+            raise ValueError(
+                "give granted_tools or capability_token, not both: the token "
+                "already says which tools it grants"
+            )
+        if capability_token is not None:
+            run_id = capability_token.get("run_id") if isinstance(capability_token, dict) else None
+            verdict = validate_token(
+                capability_token, str(run_id), user_id, signing_key=self._signing_key,
+            )
+            if not verdict["ok"]:
+                raise CapabilityDenied(f"capability token refused: {verdict['error']}")
+            if self._run_store.get(str(run_id)) is not None:
+                raise ValueError(f"a run with id {run_id!r} already exists")
+
         # Dedup guard
         if self._dedup is not None:
             self._dedup.check(user_id, objective)
@@ -102,10 +128,19 @@ class AgentExecutor:
             user_id=user_id,
             objective=objective,
             agent_type=agent_type,
-            capability_token=capability_token,
             trace_id=trace_id,
             correlation_id=correlation_id,
         )
+        if capability_token is not None:
+            run.id = str(capability_token["run_id"])
+            run.capability_token = dict(capability_token)
+        else:
+            run.capability_token = mint_token(
+                run.id, user_id,
+                agent_type=agent_type,
+                granted_tools=list(granted_tools or []),
+                signing_key=self._signing_key,
+            ).to_dict()
         if auto_approve:
             run.transition(AgentStatus.APPROVED)
 
@@ -149,13 +184,28 @@ class AgentExecutor:
                 f"Cannot execute run with status={run.status!r} — must be APPROVED"
             )
 
+        # Validated here as well as at submit: the run store is outside this
+        # object, and the token is what decides which tools may run.
+        verdict = validate_token(
+            run.capability_token, run.id, run.user_id, signing_key=self._signing_key,
+        )
+        if not verdict["ok"]:
+            run.error_message = f"capability token refused: {verdict['error']}"
+            run.transition(AgentStatus.FAILED)
+            self._run_store.save(run)
+            self._emit("agent.failed", run)
+            if self._dedup is not None:
+                self._dedup.release(run.user_id, run.objective)
+            raise CapabilityDenied(run.error_message)
+        granted = frozenset(verdict["granted_tools"])
+
         run.transition(AgentStatus.EXECUTING)
         self._run_store.save(run)
 
         self._emit("agent.started", run)
 
         try:
-            result = await self._run_plan(run)
+            result = await self._run_plan(run, granted)
             run.result = result
             run.transition(AgentStatus.COMPLETED)
             self._run_store.save(run)
@@ -173,8 +223,8 @@ class AgentExecutor:
                 self._dedup.release(run.user_id, run.objective)
             raise
 
-    async def _run_plan(self, run: AgentRun) -> dict[str, Any]:
-        # Gather available tools
+    async def _run_plan(self, run: AgentRun, granted: frozenset[str]) -> dict[str, Any]:
+        # Gather the tools this run may use: the planner is offered nothing else.
         tools: list[dict[str, Any]] = []
         if self._tools is not None:
             try:
@@ -182,6 +232,7 @@ class AgentExecutor:
                     {"name": t.name, "description": t.description,
                      "input_schema": t.input_schema}
                     for t in (self._tools.list() if hasattr(self._tools, "list") else [])
+                    if t.name in granted
                 ]
             except Exception:
                 pass
@@ -218,7 +269,7 @@ class AgentExecutor:
         # Execute steps
         results: list[dict[str, Any]] = []
         for step in plan.get("steps", []):
-            step_result = await self._execute_step(step, run)
+            step_result = await self._execute_step(step, run, granted)
             results.append(step_result)
             run.steps_completed += 1
             self._run_store.save(run)
@@ -234,11 +285,20 @@ class AgentExecutor:
         self,
         step: dict[str, Any],
         run: AgentRun,
+        granted: frozenset[str],
     ) -> dict[str, Any]:
         tool_name = step.get("tool", "noop")
         args = step.get("args", {})
 
-        if tool_name == "noop" or self._tools is None:
+        if tool_name == "noop":
+            return {"tool": tool_name, "status": "skipped", "result": None}
+        # A planner can name a tool it was not offered (an LLM can name
+        # anything). That fails the run: nothing else in it is trustworthy.
+        if tool_name not in granted:
+            raise CapabilityDenied(
+                f"step calls tool {tool_name!r}, which this run's token does not grant"
+            )
+        if self._tools is None:
             return {"tool": tool_name, "status": "skipped", "result": None}
 
         tool = self._tools.get(tool_name) if hasattr(self._tools, "get") else None

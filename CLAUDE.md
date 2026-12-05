@@ -50,28 +50,29 @@ metadata is stale; the code it loads is this checkout.
 After changing a planner's output, also run `C:\dev\nodus-workflow-ai`'s
 `tests/test_local_planner.py`.
 
-## Know this before relying on the executor (checked 2026-12-05)
+## The executor enforces the token (#2, unreleased since 2026-12-05)
 
-- **`execute()` never validates the capability token.** The class docstring's step 1,
-  "Validate capability token", does not happen: a run submitted with a forged token
-  (wrong `run_id`, wrong `user_id`, bad `token_hash`, empty `granted_tools`) executes its
-  tools. `granted_tools` restricts nothing.
-- **`approvals=`, `a2a_coordinator=` and `signing_key=` are accepted and never read.**
-  Approval is only the executor's own `approve(run_id)` status change; an `ApprovalGate`
-  passed in is not consulted.
-- **The default signing key is random per process** (`secrets.token_hex(32)` at import,
-  bound as the default of `mint_token` and `validate_token`). A token minted in one
-  process fails validation in another unless both pass the same `signing_key`.
+Until #2, `execute()` validated nothing: a forged token ran its tools, and
+`approvals=` / `a2a_coordinator=` / `signing_key=` were stored and never read. Now:
+
+- `submit` mints the token from `granted_tools` (default **none**) with the executor's
+  `signing_key`, or validates a caller-minted `capability_token` and adopts its `run_id`.
+- `execute` validates it again (the run store is outside the executor), and the planner
+  is offered only granted tools; a step naming another tool raises `CapabilityDenied`.
+- `approvals=` and `a2a_coordinator=` are gone. Do not add an integration argument the
+  executor does not use: an accepted-and-ignored security argument is what #2 was.
+- `tests/test_capability_enforcement.py` asserts whether a tool *ran*. Each enforcement
+  point (submit, execute, per step) has a test that fails if that point is removed.
+
+Still true:
+
+- **The default signing key is random per process** (`secrets.token_hex(32)` at
+  import). Executors sharing a run store across processes must share `signing_key`.
 - **Integration failures are swallowed.** Listing tools, memory recall and event
-  publishing are each wrapped in `except Exception: pass`. The README's "With a tool
-  registry" example returns dicts from `list()`, the executor reads `t.name`, the
-  `AttributeError` is swallowed, and the plan silently becomes one skipped `noop` step.
+  publishing are each wrapped in `except Exception: pass`, so a registry whose `list()`
+  returns dicts instead of objects with `.name` silently offers the planner nothing.
   A registry must return objects with `.name`, `.description`, `.input_schema`, and
   `get()` objects with `.handler`.
-
-Until these change, do not describe the token or the approval argument as enforcement.
-A change that makes any of them enforce turns a call that used to succeed into one that
-fails: a minor at least, with a CHANGELOG entry saying so.
 
 ## Version: one place
 
