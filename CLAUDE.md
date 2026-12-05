@@ -40,12 +40,8 @@ cd C:\dev\nodus-agent
 
 The language repo's `.venv` has this package installed editable. **There is no CI in
 this repo**: a local run is the only check before merge. Ruff is not configured here and
-`ruff check .` reports unused imports and an unused variable. One of them,
-`validate_token` unused in `executor.py`, is the symptom of the gap below.
-
-That `.venv`'s editable install was made from an early `pyproject.toml` that declared
-eight companions, so `pip show nodus-agent` still lists them under `Requires:`. The
-metadata is stale; the code it loads is this checkout.
+`ruff check .` reports unused imports and an unused variable. (Before 0.2.0 one of
+them was `validate_token` unused in `executor.py`, the symptom of the gap below.)
 
 After changing a planner's output, also run `C:\dev\nodus-workflow-ai`'s
 `tests/test_local_planner.py`.

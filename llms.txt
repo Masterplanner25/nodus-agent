@@ -4,7 +4,7 @@
 > Part of the [Masterplan Infinite Weave](https://www.the-master-plan.com/) ecosystem.
 > Created by Shawn Knight.
 
-**Notes:** No external deps beyond nodus-state and nodus-retry.
+**Notes:** Pure stdlib; no required external deps. Integrations (tool registry, LLM client, memory store, event bus) are passed to the constructor.
 
 ## Status
 
@@ -13,7 +13,7 @@ v0.2.0 — published on PyPI. All GitHub repos aligned at github.com/Masterplann
 ## Install
 
 ```
-pip install nodus-agent  # once published
+pip install nodus-agent
 pip install -e . --no-deps  # dev install
 ```
 
