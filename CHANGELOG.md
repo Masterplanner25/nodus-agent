@@ -7,6 +7,34 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+**Calls that worked can now fail**: a run calls only the tools its token
+grants, and a run submitted without `granted_tools` is granted none. Passing
+`approvals=` or `a2a_coordinator=` to `AgentExecutor` is a `TypeError`. The
+next release is a minor.
+
+### Fixed
+
+- **#2: `AgentExecutor` enforced none of the security inputs it accepted.**
+  It imported `validate_token` and never called it, never compared a step's
+  tool with the token's `granted_tools`, and stored `approvals=`,
+  `a2a_coordinator=` and `signing_key=` without reading them. A run submitted
+  with a forged token executed its tools.
+  - `submit` mints the run's token from `granted_tools` (default: none) with
+    the executor's `signing_key`, or validates a caller-minted
+    `capability_token` (the run takes its `run_id`; an existing run id is
+    refused).
+  - `execute` validates the token again before anything runs. A token that
+    fails marks the run `FAILED` and raises `CapabilityDenied`.
+  - The planner is offered only granted tools; a step naming any other tool
+    raises `CapabilityDenied` and fails the run.
+  - `approvals=` and `a2a_coordinator=` are removed rather than left looking
+    configured.
+
+### Added
+
+- `CapabilityDenied`, exported from `nodus_agent`.
+- `AgentExecutor.submit(..., granted_tools=[...])`.
+
 ---
 
 ## [0.1.0] — 2026-05-30

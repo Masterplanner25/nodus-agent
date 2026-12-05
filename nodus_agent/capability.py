@@ -15,6 +15,10 @@ _TOKEN_TTL_HOURS = 24
 _SIGNING_KEY = secrets.token_hex(32)   # process-level default; override in production
 
 
+class CapabilityDenied(Exception):
+    """A run's capability token did not validate, or a step used a tool it does not grant."""
+
+
 @dataclass
 class CapabilityToken:
     """Scoped token authorising an agent run.

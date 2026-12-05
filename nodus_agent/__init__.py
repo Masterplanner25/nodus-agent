@@ -10,6 +10,7 @@ Capability tokens:
     CapabilityToken      — scoped execution token
     mint_token()         — issue a signed token for a run
     validate_token()     — verify and decode a token dict
+    CapabilityDenied     — a run's token did not validate, or a step used an ungranted tool
 
 Planning:
     PlannerBackend       — protocol: plan(objective, tools, context) → dict
@@ -23,10 +24,10 @@ Guardrails:
 
 Executor:
     AgentExecutor        — submit(), approve(), execute(), execute_async()
-                           All deps (tool_registry, memory, events, approvals,
-                           a2a_coordinator) are optional.
+                           A run calls only the tools its token grants.
+                           Integrations (tool_registry, memory, events) are optional.
 """
-from .capability import CapabilityToken, mint_token, validate_token
+from .capability import CapabilityDenied, CapabilityToken, mint_token, validate_token
 from .executor import AgentExecutor
 from .guardrails import (
     DuplicateSubmissionGuard,
@@ -44,6 +45,7 @@ __all__ = [
     "InMemoryAgentRunStore",
     # Capability tokens
     "CapabilityToken",
+    "CapabilityDenied",
     "mint_token",
     "validate_token",
     # Planning
