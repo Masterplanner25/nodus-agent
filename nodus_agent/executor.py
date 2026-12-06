@@ -3,11 +3,17 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import Any, Optional
+from typing import Any, Iterable, Optional
 
 from . import capability as _capability
 from .capability import CapabilityDenied, mint_token, validate_token
-from .guardrails import DuplicateSubmissionGuard, GuardrailViolation, check_risk_policy
+from .guardrails import (
+    DEFAULT_ALLOWED_RISK_LEVELS,
+    DuplicateSubmissionGuard,
+    GuardrailViolation,
+    check_risk_policy,
+    normalise_risk_levels,
+)
 from .planner import LocalPlanner, PlannerBackend
 from .run import AgentRun, AgentRunStore, AgentStatus, InMemoryAgentRunStore
 
@@ -43,6 +49,14 @@ class AgentExecutor:
                           Defaults to a key generated once per process, so a
                           run stored by one process cannot execute in another
                           unless both executors are given the same key.
+        allowed_risk_levels: Plan ``risk`` values this executor runs; any other
+                          fails the run before a step runs. Default
+                          ``("low", "medium")``. Compared case-insensitively.
+                          The risk is **reported by the planner** (a plan with
+                          no ``risk`` counts as ``"low"``), so this guardrail is
+                          only as strong as the planner's honesty: an LLM
+                          planner can label any plan ``"low"``. Through 0.2.0
+                          the default could not be changed (#7).
     """
 
     def __init__(
@@ -55,6 +69,7 @@ class AgentExecutor:
         event_bus: Optional[Any] = None,
         dedup_guard: Optional[DuplicateSubmissionGuard] = None,
         signing_key: Optional[str] = None,
+        allowed_risk_levels: Iterable[str] = DEFAULT_ALLOWED_RISK_LEVELS,
     ) -> None:
         # `approvals=` and `a2a_coordinator=` were accepted here and never read
         # (#2). They are gone, so passing one is a TypeError rather than a
@@ -66,6 +81,7 @@ class AgentExecutor:
         self._events = event_bus
         self._dedup = dedup_guard
         self._signing_key = signing_key if signing_key is not None else _capability._SIGNING_KEY
+        self._allowed_risk_levels = normalise_risk_levels(allowed_risk_levels)
 
     def submit(
         self,
@@ -262,7 +278,7 @@ class AgentExecutor:
 
         # Check risk
         try:
-            check_risk_policy(plan)
+            check_risk_policy(plan, allowed_risk_levels=self._allowed_risk_levels)
         except GuardrailViolation as exc:
             raise RuntimeError(f"Risk policy blocked execution: {exc}") from exc
 

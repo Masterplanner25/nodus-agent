@@ -10,10 +10,13 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 **A call that worked can now behave differently:**
 - an `LLMPlanner` plan longer than `max_steps`, which used to run in full, is
   refused and replaced by the fallback;
-- `LLMPlanner(max_steps=0)` now raises.
+- `LLMPlanner(max_steps=0)` now raises;
+- `check_risk_policy(plan, allowed_risk_levels="low")`, with a plain string,
+  now raises `TypeError`. A string made the check a substring test, so `"lo"`
+  passed.
 
 Under the README's Compatibility rules those make the next release a minor
-(0.3.0). Both tighten enforcement; neither loosens it.
+(0.3.0). All of them tighten enforcement; none loosens it.
 
 ### Fixed
 
@@ -32,6 +35,15 @@ Under the README's Compatibility rules those make the next release a minor
 
 ### Added
 
+- **`AgentExecutor(allowed_risk_levels=...)` (#7).** The executor checked every plan
+  against `check_risk_policy`'s default `("low", "medium")`, with no way to make it
+  stricter or looser short of overriding a private method. The new keyword-only
+  argument sets the levels, with the same default.
+  - Levels compare case-insensitively, in the executor and in `check_risk_policy`;
+    before, an allowed level written `"Low"` matched nothing.
+  - A plain string, or an empty or non-string level, is refused.
+  - The docs now say the risk is self-reported by the planner: a plan without
+    `risk` counts as `"low"`.
 - **`py.typed`.** The package already had type hints, but without this marker mypy
   and other type checkers ignored them in an installed copy.
 - **PyPI metadata.** Adds classifiers (Python 3.11–3.13, `Typing :: Typed`), keywords,

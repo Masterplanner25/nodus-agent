@@ -6,7 +6,7 @@ import json
 import threading
 from dataclasses import dataclass, field
 from datetime import datetime, timezone, timedelta
-from typing import Optional
+from typing import Iterable, Optional
 
 
 @dataclass
@@ -67,8 +67,35 @@ class DuplicateSubmissionGuard:
             self._active.pop(key, None)
 
 
-def check_risk_policy(plan: dict, *, allowed_risk_levels: tuple[str, ...] = ("low", "medium")) -> None:
-    """Raise ``GuardrailViolation`` if plan risk exceeds allowed levels."""
+DEFAULT_ALLOWED_RISK_LEVELS: tuple[str, ...] = ("low", "medium")
+
+
+def normalise_risk_levels(levels: Iterable[str]) -> tuple[str, ...]:
+    """Validate and lower-case a set of allowed risk levels.
+
+    A plain string is refused: ``risk in "low"`` is a substring test, so
+    ``"lo"`` and ``""`` would pass it.
+    """
+    if isinstance(levels, str):
+        raise TypeError(
+            f"allowed_risk_levels must be a collection of strings, not the string {levels!r}; "
+            f"write ({levels!r},)"
+        )
+    levels = tuple(levels)
+    if not levels or not all(isinstance(level, str) and level for level in levels):
+        raise ValueError(f"allowed_risk_levels must be non-empty strings, got {levels!r}")
+    return tuple(level.lower() for level in levels)
+
+
+def check_risk_policy(
+    plan: dict, *, allowed_risk_levels: Iterable[str] = DEFAULT_ALLOWED_RISK_LEVELS
+) -> None:
+    """Raise ``GuardrailViolation`` if plan risk is not one of the allowed levels.
+
+    The plan's ``risk`` is self-reported by its planner; a plan without one
+    counts as ``"low"``. Levels compare case-insensitively.
+    """
+    allowed_risk_levels = normalise_risk_levels(allowed_risk_levels)
     risk = str(plan.get("risk", "low")).lower()
     if risk not in allowed_risk_levels:
         raise GuardrailViolation(
