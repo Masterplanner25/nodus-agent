@@ -163,6 +163,25 @@ check_risk_policy(plan, allowed_risk_levels=("low", "medium"))
 # raises GuardrailViolation if plan["risk"] not in allowed_risk_levels
 ```
 
+`AgentExecutor` checks every plan's `risk` before running a step. The levels
+it accepts are `allowed_risk_levels`, default `("low", "medium")`:
+
+```python
+strict = AgentExecutor(allowed_risk_levels=("low",))   # a "medium" plan fails the run
+```
+
+- **Case:** levels compare case-insensitively.
+- **Plain strings are refused:** `allowed_risk_levels="low"` raises
+  `TypeError`, because `risk in "low"` would be a substring test that `"lo"`
+  passes. Write `("low",)`.
+- **The risk is self-reported by the planner.** A plan without `risk` counts as
+  `"low"`, and an LLM planner can label any plan `"low"`. This guardrail is only
+  as strong as the planner's honesty: use `granted_tools` to limit what a run
+  can do.
+
+Through 0.2.0 the executor always used the default, and the levels couldn't be
+configured (#7).
+
 ---
 
 ## Run state machine
