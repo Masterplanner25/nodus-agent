@@ -134,7 +134,16 @@ class MyLLMClient:
 executor = AgentExecutor(planner=LLMPlanner(MyLLMClient()))
 ```
 
-`LLMPlanner` falls back to `LocalPlanner` if the LLM call fails.
+`LLMPlanner` falls back to `LocalPlanner` if the LLM call fails, or if its
+response can't be used: not a JSON object, `steps` not a list of objects each
+with a string `tool`, or **more steps than `max_steps`** (default 10, at least 1).
+A plan that's too long is refused, not truncated, because a cut-off plan may
+stop halfway through a sequence. The fallback is held to `max_steps` too. If
+`LocalPlanner`'s plan, one step per tool the objective mentions, would be
+longer, the plan is a single `noop` step, which calls no tool. So an
+`LLMPlanner` never gives the executor more than `max_steps` steps. Through 0.2.0
+the limit was only asked for in the prompt, and every step the LLM returned ran
+(#6).
 
 ---
 

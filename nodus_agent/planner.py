@@ -1,8 +1,11 @@
 """PlannerBackend protocol, LocalPlanner, and LLMPlanner."""
 from __future__ import annotations
 
+import logging
 import re
 from typing import Any, Optional
+
+logger = logging.getLogger(__name__)
 
 try:
     from typing import Protocol, runtime_checkable
@@ -75,7 +78,13 @@ class LLMPlanner:
     Args:
         client:          A ``FailoverClient`` (or any object with ``.chat()``).
         system_prompt:   Optional custom system prompt.
-        max_steps:       Maximum steps the planner may generate (default: 10).
+        max_steps:       Maximum steps in a plan (default: 10, at least 1). A
+                         response with more steps is refused, like any other
+                         unusable response, and the planner falls back to
+                         ``LocalPlanner``. It is not truncated, since a cut-off
+                         plan may stop half-way through a sequence. Through
+                         0.2.0 the limit was only asked for in the prompt, and
+                         every step the LLM returned ran (#6).
     """
 
     _DEFAULT_SYSTEM = (
@@ -91,9 +100,25 @@ class LLMPlanner:
         system_prompt: Optional[str] = None,
         max_steps: int = 10,
     ) -> None:
+        if max_steps < 1:
+            raise ValueError(f"max_steps must be at least 1, got {max_steps}")
         self._client = client
         self._system = system_prompt or self._DEFAULT_SYSTEM
         self._max_steps = max_steps
+
+    def _unusable(self, plan: Any) -> Optional[str]:
+        """Why a parsed LLM plan can't be run as-is, or None if it can."""
+        if not isinstance(plan, dict):
+            return "the response is not a JSON object"
+        steps = plan.get("steps")
+        if not isinstance(steps, list):
+            return "'steps' is not a list"
+        if len(steps) > self._max_steps:
+            return f"{len(steps)} steps, more than max_steps={self._max_steps}"
+        for i, step in enumerate(steps):
+            if not isinstance(step, dict) or not isinstance(step.get("tool"), str):
+                return f"step {i} is not an object with a string 'tool'"
+        return None
 
     def plan(
         self,
@@ -123,10 +148,23 @@ class LLMPlanner:
             json_match = re.search(r"\{[\s\S]*\}", raw)
             if json_match:
                 plan = json.loads(json_match.group())
-                plan.setdefault("planner", "llm")
-                plan.setdefault("objective", objective)
-                return plan
+                problem = self._unusable(plan)
+                if problem is None:
+                    plan.setdefault("planner", "llm")
+                    plan.setdefault("objective", objective)
+                    return plan
+                logger.warning("[LLMPlanner] plan refused (%s); falling back to LocalPlanner", problem)
         except Exception:
             pass
-        # Fallback to local planner on any failure
-        return LocalPlanner().plan(objective, tools, context)
+        # Fallback to local planner on any failure. It is held to max_steps too:
+        # LocalPlanner makes one step per tool the objective mentions, so its
+        # plan can be longer. Then the plan is LocalPlanner's single no-op step,
+        # which calls no tool (#6).
+        fallback = LocalPlanner().plan(objective, tools, context)
+        if len(fallback["steps"]) > self._max_steps:
+            logger.warning(
+                "[LLMPlanner] fallback plan has %d steps, more than max_steps=%d; using a no-op plan",
+                len(fallback["steps"]), self._max_steps,
+            )
+            fallback = LocalPlanner().plan(objective, [], context)
+        return fallback
