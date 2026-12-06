@@ -7,6 +7,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+---
+
+## [0.3.0] — 2026-12-06
+
 **A call that worked can now behave differently:**
 - an `LLMPlanner` plan longer than `max_steps`, which used to run in full, is
   refused and replaced by the fallback;
@@ -17,8 +21,8 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `LocalPlanner`'s steps come in a fixed order (the order of mention), where it
   used to vary from process to process.
 
-Under the README's Compatibility rules those make the next release a minor
-(0.3.0). None of them loosens enforcement.
+Under the README's Compatibility rules those make this a minor release. None of
+them loosens enforcement.
 
 ### Fixed
 
@@ -152,5 +156,6 @@ Initial release.
 
 - **No required dependencies** — pure stdlib; all integrations injected.
 
+[0.3.0]: https://github.com/Masterplanner25/nodus-agent/releases/tag/v0.3.0
 [0.2.0]: https://github.com/Masterplanner25/nodus-agent/releases/tag/v0.2.0
 [0.1.0]: https://pypi.org/project/nodus-agent/0.1.0/

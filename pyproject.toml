@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nodus-agent"
-version = "0.2.0"
+version = "0.3.0"
 description = "Full AI agent execution lifecycle: plan, approve, execute, guardrails, capability tokens"
 authors = [{ name = "Shawn Knight" }]
 license = "MIT"
