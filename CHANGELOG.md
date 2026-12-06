@@ -7,6 +7,29 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+**A call that worked can now behave differently:**
+- an `LLMPlanner` plan longer than `max_steps`, which used to run in full, is
+  refused and replaced by the fallback;
+- `LLMPlanner(max_steps=0)` now raises.
+
+Under the README's Compatibility rules those make the next release a minor
+(0.3.0). Both tighten enforcement; neither loosens it.
+
+### Fixed
+
+- **#6: `LLMPlanner(max_steps=N)` didn't limit the plan.** The limit was only asked
+  for in the prompt. The parsed plan was returned as-is, and `AgentExecutor` ran
+  every step, so an LLM that ignored the instruction got as many tool calls as it
+  returned. Each step was still checked against the run's granted tools, so this
+  widened how many times a tool ran, not which tools. Now:
+  - `LLMPlanner.plan()` refuses a plan with more than `max_steps` steps, or a
+    malformed one (`steps` not a list of objects each with a string `tool`), and
+    falls back to `LocalPlanner`, as for any unusable response. It refuses rather
+    than truncating, so a sequence isn't cut off halfway.
+  - The fallback is held to the same limit: if `LocalPlanner`'s plan would be longer,
+    the plan is a single `noop` step.
+  - `max_steps < 1` raises `ValueError`.
+
 ### Added
 
 - **`py.typed`.** The package already had type hints, but without this marker mypy
