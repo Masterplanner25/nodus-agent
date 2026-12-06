@@ -42,7 +42,9 @@ class LocalPlanner:
     Useful for testing, low-risk automations, and situations where the
     objective maps directly to a known tool.
 
-    Extracts tool names mentioned in the objective and creates one step per tool.
+    Extracts tool names mentioned in the objective and creates one step per tool,
+    in the order the objective first mentions them (ties: the order of
+    ``tools``). The same objective and tools always give the same plan.
     Falls back to a single generic step when no tools are mentioned.
     """
 
@@ -52,11 +54,18 @@ class LocalPlanner:
         tools: list[dict[str, Any]],
         context: dict[str, Any],
     ) -> dict[str, Any]:
-        tool_names = {t["name"] for t in tools if isinstance(t, dict) and "name" in t}
-        mentioned = [
-            name for name in tool_names
-            if name.lower() in objective.lower()
-        ]
+        # An ordered, de-duplicated list, not a set: set order follows string
+        # hashing, which changes from process to process, and so did the order
+        # of the steps (#8).
+        tool_names = list(dict.fromkeys(
+            t["name"] for t in tools
+            if isinstance(t, dict) and isinstance(t.get("name"), str)
+        ))
+        text = objective.lower()
+        mentioned = sorted(
+            (name for name in tool_names if name.lower() in text),
+            key=lambda name: text.find(name.lower()),   # stable: ties keep `tools` order
+        )
 
         steps: list[dict[str, Any]]
         if mentioned:
