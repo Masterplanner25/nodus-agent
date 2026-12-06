@@ -172,6 +172,50 @@ run.result        # output dict | None
 
 ---
 
+## Compatibility
+
+Code meets this package in three places: the objects you pass to
+`AgentExecutor`, the plans a planner produces, and the capability tokens.
+
+**What the executor calls on what you pass it** (duck-typed; nothing is
+subclassed):
+
+| Argument | Used as |
+|---|---|
+| `tool_registry` | `list()` → objects with `.name`, `.description`, `.input_schema`; `get(name)` → an object with `.handler(args)` |
+| `planner` | `plan(objective, tools, context)` → a plan dict (below) |
+| `LLMPlanner(client)` | `client.chat(messages, max_tokens=...)` → a JSON string |
+| `run_store` | `save(run)`, `get(run_id)`. The `AgentRunStore` protocol also has `list_by_user` and `delete`, which the executor doesn't call |
+| `memory_store` | passed to `nodus_memory.recall_async(objective, user_id, store, limit=5)` |
+| `event_bus` | `publish(...)` |
+| `dedup_guard` | `check`, `register`, `release` (see Guardrails) |
+
+Listing tools, memory recall and event publishing swallow their exceptions, so
+a registry that returns the wrong shape gives the planner no tools rather than
+an error.
+
+**The plan shape:** a dict with `objective`, `steps` (each
+`{"tool", "args", "description"}`), `planner` and `risk`. nodus-workflow-ai
+runs `LocalPlanner`'s output through its plan validator unchanged. CI's
+`dependents` job runs that test against every change here.
+
+**What counts as breaking:**
+
+| Change | Effect on existing code | Kind |
+|---|---|---|
+| The executor calls a new method on an integration, or a new required argument | Integrations that lack it break, often silently (see above) | Breaking |
+| A plan key removed or renamed, or a step's keys changed | Custom planners and nodus-workflow-ai disagree with the executor | Breaking |
+| The token payload, signing or `to_dict()` keys change | Tokens minted by the previous release stop validating | Breaking |
+| Enforcement **loosened**: a tool, token or run refused before now runs | Not a compatibility question but a security one | Needs a security note |
+| New optional constructor argument, planner or guardrail | None | Compatible |
+
+Before 1.0, a compatible change takes a patch release and a breaking change a
+minor release (0.x → 0.x+1). A breaking change's CHANGELOG entry opens by saying
+what breaks. A change that loosens enforcement also says so there, as 0.2.0's
+tightening did.
+
+---
+
 ## Design
 
 - **No required dependencies.** All five modules are pure stdlib. Integrations

@@ -38,8 +38,21 @@ cd C:\dev\nodus-agent
 & "C:/dev/Coding Language/.venv/Scripts/python.exe" -m pytest -q
 ```
 
-The language repo's `.venv` has this package installed editable. **There is no CI in
-this repo**: a local run is the only check before merge. Ruff is not configured here and
+The language repo's `.venv` has this package installed editable.
+
+**CI** (`.github/workflows/ci.yml`, since 2026-12-06) has two jobs:
+- **`test`**, the required status check on `main` (branches up to date, applied to
+  admins). It runs pytest on Python 3.11, 3.12 and 3.13, the versions the classifiers
+  list; a new classifier needs a matching version in the job. It builds the wheel and
+  sdist and runs `twine check`. From `/tmp`, it installs the wheel and checks that it
+  ships `py.typed` and `LICENSE`, and that a granted tool runs while an ungranted one
+  raises `CapabilityDenied` without running. If the job is renamed, the protection rule
+  has to change with it.
+- **`dependents`**, not required. It runs nodus-workflow-ai's
+  `tests/test_local_planner.py` against this checkout, and fails if that test *skips*
+  (it skips when `nodus_agent` doesn't import, which would otherwise pass silently).
+
+Ruff is not configured here and
 `ruff check .` reports unused imports and an unused variable. (Before 0.2.0 one of
 them was `validate_token` unused in `executor.py`, the symptom of the gap below.)
 

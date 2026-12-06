@@ -2,9 +2,12 @@
 
 ## Supported versions
 
+Fixes go into a new release of the latest minor version. They are not backported.
+
 | Version | Supported |
 |---|---|
-| 0.1.x | Yes |
+| 0.2.x | Yes |
+| 0.1.x | No: `AgentExecutor` enforces no capability token, `granted_tools` or signing key there (#2). Upgrade to 0.2.x |
 
 ## Reporting a vulnerability
 
