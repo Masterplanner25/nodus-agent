@@ -90,7 +90,7 @@ Still true:
 
 ## Release
 
-Published on PyPI (0.1.0, 0.2.0). 0.2.0 is the first release with a git tag and a
+Published on PyPI (0.1.0, 0.2.0, 0.3.0). 0.2.0 is the first release with a git tag and a
 GitHub release; 0.1.0 has neither, so its CHANGELOG link points at PyPI.
 
 1. `CHANGELOG.md` `[Unreleased]` → `[X.Y.Z] — date`; bump `pyproject.toml`, the README

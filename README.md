@@ -8,7 +8,7 @@ No required external dependencies — all integrations (LLM client, memory,
 events) are injected at construction time. **A run can call only the tools its
 capability token grants**, and grants none unless you say so.
 
-> **Status:** v0.2.0 — published on [PyPI](https://pypi.org/project/nodus-agent/).
+> **Status:** v0.3.0 — published on [PyPI](https://pypi.org/project/nodus-agent/).
 
 ---
 
