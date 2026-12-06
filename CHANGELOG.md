@@ -13,12 +13,24 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `LLMPlanner(max_steps=0)` now raises;
 - `check_risk_policy(plan, allowed_risk_levels="low")`, with a plain string,
   now raises `TypeError`. A string made the check a substring test, so `"lo"`
-  passed.
+  passed;
+- `LocalPlanner`'s steps come in a fixed order (the order of mention), where it
+  used to vary from process to process.
 
 Under the README's Compatibility rules those make the next release a minor
-(0.3.0). All of them tighten enforcement; none loosens it.
+(0.3.0). None of them loosens enforcement.
 
 ### Fixed
+
+- **#8: `LocalPlanner`'s step order changed from process to process.** It built the
+  steps by iterating a set of tool names, so their order followed per-process
+  string hashing, not `tools` or the objective. A consumer that runs steps in
+  sequence (nodus-workflow-ai chains steps without `after` by position) ran them in
+  a different order on different runs. Steps now follow the order the objective
+  first mentions each tool, with ties broken by the order of `tools`, so the same
+  input gives the same plan everywhere. A tool listed twice still gives one step,
+  and a `tools` entry whose `name` isn't a string is skipped; it used to make
+  `plan()` raise `AttributeError`.
 
 - **#6: `LLMPlanner(max_steps=N)` didn't limit the plan.** The limit was only asked
   for in the prompt. The parsed plan was returned as-is, and `AgentExecutor` ran

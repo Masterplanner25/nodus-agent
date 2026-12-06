@@ -26,7 +26,7 @@ pip install nodus-agent
 |---|---|
 | `AgentRun` / `InMemoryAgentRunStore` | Run state machine: `PENDING_APPROVAL → APPROVED → EXECUTING → COMPLETED/FAILED` |
 | `mint_token` / `validate_token` | HMAC-SHA256 capability tokens scoped to a run and user |
-| `LocalPlanner` | Heuristic planner — zero deps, matches tool names from objective text |
+| `LocalPlanner` | Heuristic planner — zero deps, matches tool names from objective text, one step each in order of mention |
 | `LLMPlanner` | LLM-backed planner — accepts any client with a `.chat()` method |
 | `AgentExecutor` | Orchestrates submit → approve → execute; enforces each run's token |
 | `DuplicateSubmissionGuard` | Blocks concurrent identical submissions per user |
@@ -226,6 +226,13 @@ an error.
 `{"tool", "args", "description"}`), `planner` and `risk`. nodus-workflow-ai
 runs `LocalPlanner`'s output through its plan validator unchanged. CI's
 `dependents` job runs that test against every change here.
+
+**Step order is part of the plan.** A consumer that runs steps in sequence runs
+them in list order: nodus-workflow-ai chains steps that have no `after` by
+position. `LocalPlanner` orders its steps by where the objective first mentions
+each tool, with ties broken by the order of `tools`, so the same input gives the
+same plan in every process. Through 0.2.0 the order followed per-process string
+hashing (#8). Changing a planner's ordering rule is a breaking change.
 
 **What counts as breaking:**
 
