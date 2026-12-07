@@ -111,6 +111,7 @@ jobs:
 
       - name: nodus-workflow-ai's LocalPlanner test against this checkout
         run: |
+          set -o pipefail  # pytest is piped into tee; without this a failing test passes the step
           python -m pip install --quiet -e .
           git clone --depth 1 https://github.com/Masterplanner25/nodus-workflow-ai /tmp/nodus-workflow-ai
           python -m pip install --quiet -e /tmp/nodus-workflow-ai pytest
